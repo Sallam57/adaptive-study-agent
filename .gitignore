@@ -1,0 +1,7 @@
+.env
+__pycache__/
+storage/
+exports/
+.venv/
+data/lectures/*
+!data/lectures/.gitkeep
