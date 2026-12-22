@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Adaptive Study Agent</title>
+<style>
+:root{--bg:#04060d;--panel:rgba(12,18,34,.72);--line:rgba(120,200,255,.18);--txt:#e6f1ff;--mut:#7e93b5;--cy:#35e0ff;--mg:#ff4fd8;--ok:#3dffa2;--bad:#ff5470}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:radial-gradient(ellipse at 35% 45%,#0d1730,var(--bg) 70%);color:var(--txt);font:14px/1.55 'Segoe UI',system-ui,sans-serif;height:100vh;overflow:hidden;display:grid;grid-template-columns:1fr 430px;grid-template-rows:minmax(0,1fr)}
+#space{position:relative;min-width:0;min-height:0}
+canvas{position:absolute;inset:0;width:100%;height:100%;cursor:grab;touch-action:none}
+canvas:active{cursor:grabbing}
+.hud{position:absolute;pointer-events:none;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 16px;backdrop-filter:blur(10px)}
+#title{left:18px;top:18px}
+h1{font-size:17px;letter-spacing:.18em;text-transform:uppercase;background:linear-gradient(90deg,var(--cy),var(--mg));-webkit-background-clip:text;background-clip:text;color:transparent}
+#status{color:var(--mut);font-size:12px;letter-spacing:.08em}
+#legend{left:18px;bottom:18px;font-size:12px;max-width:340px}
+#legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:8px}
+#weak{right:18px;top:18px;width:230px;font-size:12px}
+.bar{height:5px;background:#18233d;border-radius:9px;margin:3px 0 9px;overflow:hidden}
+.bar b{display:block;height:100%;border-radius:9px}
+aside{border-left:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column;min-height:0}
+#log{flex:1;overflow:auto;padding:18px;display:flex;flex-direction:column;gap:10px}
+.msg{padding:11px 14px;border-radius:14px;white-space:pre-wrap;overflow-wrap:anywhere}
+.me{align-self:flex-end;max-width:88%;background:linear-gradient(135deg,#1b4f8f,#4b2a86)}
+.agent{background:#111b31;border:1px solid var(--line)}
+.err{border:1px solid var(--bad);color:#ffc2cc}
+details{font:12px/1.5 Consolas,monospace;color:var(--mut);border-left:2px solid var(--cy);padding:2px 10px}
+details pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:180px;overflow:auto;font:inherit}
+summary{cursor:pointer;color:var(--cy)}
+.ask{border:1px solid var(--mg);border-radius:14px;padding:12px;box-shadow:0 0 22px rgba(255,79,216,.2)}
+button{font:inherit;font-weight:600;border:0;border-radius:10px;padding:9px 16px;cursor:pointer;background:linear-gradient(135deg,var(--cy),#7b7bff);color:#02101c}
+button.no{background:#24304d;color:var(--txt)}
+button:disabled{opacity:.4;cursor:wait}
+:focus-visible{outline:2px solid var(--cy);outline-offset:2px}
+form{display:flex;gap:8px;padding:14px;border-top:1px solid var(--line)}
+input{flex:1;min-width:0;background:#0a1122;border:1px solid var(--line);border-radius:10px;color:var(--txt);padding:10px 12px;font:inherit}
+@media(max-width:900px){body{grid-template-columns:1fr;grid-template-rows:45vh 1fr}#weak,#legend{display:none}}
+</style>
+</head>
+<body>
+<main id="space">
+  <canvas id="c" aria-label="3D map of the lecture chunks. Drag to rotate, scroll to zoom."></canvas>
+  <div class="hud" id="title"><h1>Study Agent</h1><div id="status">LOADING</div></div>
+  <div class="hud" id="weak"></div>
+  <div class="hud" id="legend"></div>
+</main>
+<aside>
+  <div id="log" aria-live="polite"></div>
+  <form id="f"><input id="q" dir="auto" autocomplete="off" placeholder="Quiz me on K-means..."><button id="send">Send</button></form>
+</aside>
+<script>
+const $=id=>document.getElementById(id), COLORS=['#35e0ff','#ff4fd8','#ffc24b','#8f7bff','#3dffa2','#ff8a5c'];
+const cv=$('c'), g=cv.getContext('2d');
+let nodes=[], hubs=[], thread='', yaw=.5, pitch=-.32, zoom=1, drag=null, mode='idle', busy=false, t=0;
+const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function el(tag,cls,text){const e=document.createElement(tag); if(cls)e.className=cls; if(text!==undefined)e.textContent=text; return e;}
+function add(e){$('log').appendChild(e); $('log').scrollTop=$('log').scrollHeight; return e;}
+function status(s,m){mode=m; $('status').textContent=s;}
+
+/* ---------- galaxy: one cluster per course, one spiral arm per lecture ---------- */
+function build(sources){
+  const courses={};
+  sources.forEach(s=>{const file=s.split(', ')[0], i=file.indexOf('/'), course=i<0?'Lectures':file.slice(0,i);
+    ((courses[course]??={})[file]??=[]).push(s);});
+  const names=Object.keys(courses).sort();
+  names.forEach((name,c)=>{
+    const a=c/names.length*Math.PI*2, hub={name,color:COLORS[c%COLORS.length],x:Math.cos(a)*330,y:(c%2?70:-70),z:Math.sin(a)*330,n:0};
+    hubs.push(hub);
+    const files=Object.values(courses[name]);
+    files.forEach((chunks,f)=>chunks.forEach((source,i)=>{
+      const k=i/chunks.length, ang=f/files.length*Math.PI*2+k*3.2, r=22+k*125, j=()=>(Math.random()-.5)*26;
+      nodes.push({source,hub,x:hub.x+Math.cos(ang)*r+j(),y:hub.y+(f-files.length/2)*7+j(),z:hub.z+Math.sin(ang)*r+j(),lit:0,color:hub.color});
+      hub.n++;
+    }));
+  });
+  $('legend').replaceChildren(...hubs.map(h=>{const d=el('div'), dot=el('i'); dot.style.background=h.color; d.append(dot,`${h.name} · ${h.n}`); return d;}));
+}
+function light(text,color){
+  nodes.forEach(n=>{ if(text.includes(n.source+']')||text.includes(n.source+'"')){n.lit=1; n.color=color||n.hub.color;} });
+}
+function project(p,w,h){
+  const cy=Math.cos(yaw), sy=Math.sin(yaw), cp=Math.cos(pitch), sp=Math.sin(pitch);
+  const x=p.x*cy-p.z*sy, z=p.x*sy+p.z*cy, y=p.y*cp-z*sp, depth=p.y*sp+z*cp;
+  const s=900/(900+depth)*zoom*Math.min(w,h)/900;
+  return {x:w/2+x*s,y:h/2+y*s,s,depth};
+}
+function frame(){
+  const w=cv.clientWidth,h=cv.clientHeight,d=devicePixelRatio||1;
+  if(cv.width!==Math.round(w*d)||cv.height!==Math.round(h*d)){cv.width=Math.round(w*d); cv.height=Math.round(h*d);}
+  g.setTransform(d,0,0,d,0,0); g.clearRect(0,0,w,h);
+  if(!drag&&!still) yaw+=mode==='idle'?.0016:.006;
+  t+=still?0:.016;
+  const core=project({x:0,y:0,z:0},w,h);
+  g.globalCompositeOperation='lighter';
+  hubs.forEach(hub=>{const p=project(hub,w,h);
+    g.strokeStyle=hub.color+'38'; g.lineWidth=1; g.beginPath(); g.moveTo(core.x,core.y); g.lineTo(p.x,p.y); g.stroke();
+    const k=(t*(mode==='idle'?.15:.8))%1; g.fillStyle=hub.color; g.beginPath(); g.arc(core.x+(p.x-core.x)*k,core.y+(p.y-core.y)*k,2.2,0,7); g.fill();});
+  nodes.forEach(n=>{const p=project(n,w,h);
+    g.globalAlpha=Math.max(.18,Math.min(.85,.55-p.depth/1100)); g.fillStyle=n.color;
+    g.beginPath(); g.arc(p.x,p.y,Math.max(.6,2.1*p.s),0,7); g.fill();
+    if(n.lit>.02){
+      g.globalAlpha=n.lit*.7; g.strokeStyle=n.color; g.beginPath(); g.moveTo(core.x,core.y);
+      g.quadraticCurveTo((core.x+p.x)/2,(core.y+p.y)/2-60,p.x,p.y); g.stroke();
+      g.globalAlpha=n.lit; g.beginPath(); g.arc(p.x,p.y,4+7*n.lit*(1+.25*Math.sin(t*5)),0,7); g.stroke(); g.arc(p.x,p.y,3.5,0,7); g.fill();
+      n.lit=Math.max(.35,n.lit*.996);
+    }});
+  g.globalAlpha=1;
+  /* agent core with three gyroscope rings */
+  const tone={idle:'#35e0ff',think:'#ff4fd8',tool:'#ffc24b',wait:'#ff5470'}[mode], R=(46+5*Math.sin(t*(mode==='idle'?2:8)))*core.s;
+  const glow=g.createRadialGradient(core.x,core.y,0,core.x,core.y,R*3); glow.addColorStop(0,'#fff'); glow.addColorStop(.18,tone); glow.addColorStop(1,'transparent');
+  g.fillStyle=glow; g.beginPath(); g.arc(core.x,core.y,R*3,0,7); g.fill();
+  [0,1,2].forEach(i=>{g.strokeStyle=tone; g.lineWidth=1.4; g.beginPath();
+    for(let k=0;k<=64;k++){const a=k/64*Math.PI*2, spin=t*(.5+i*.3), r=80+i*17,
+      u=Math.cos(a)*r, v=Math.sin(a)*r,
+      p=project({x:u*Math.cos(spin)-(i===2?v*Math.sin(spin):0),y:i===0?v*.35:i===1?v:v*.6,z:u*Math.sin(spin)+(i===2?v*Math.cos(spin):i===0?v*.9:0)},w,h);
+      k?g.lineTo(p.x,p.y):g.moveTo(p.x,p.y);} g.stroke();});
+  g.globalCompositeOperation='source-over';
+  g.textAlign='center'; g.font='600 12px Segoe UI,system-ui'; g.fillStyle='#e6f1ff';
+  hubs.forEach(hub=>{const p=project({x:hub.x,y:hub.y-95,z:hub.z},w,h); g.fillText(hub.name.split(' ')[0],p.x,p.y);});
+  requestAnimationFrame(frame);
+}
+cv.onpointerdown=e=>{drag={x:e.clientX,y:e.clientY}; cv.setPointerCapture(e.pointerId);};
+cv.onpointermove=e=>{if(!drag)return; yaw+=(e.clientX-drag.x)*.006; pitch=Math.max(-1.3,Math.min(1.3,pitch-(e.clientY-drag.y)*.005)); drag={x:e.clientX,y:e.clientY};};
+cv.onpointerup=cv.onpointercancel=()=>drag=null;
+cv.addEventListener('wheel',e=>{e.preventDefault(); zoom=Math.max(.5,Math.min(3,zoom*(e.deltaY<0?1.1:.9)));},{passive:false});
+
+/* ---------- agent ---------- */
+function weakness(topics){
+  const box=$('weak'); box.replaceChildren(el('b','', 'WEAKNESS TRACKER'));
+  if(!topics.length) box.append(el('div','','No recorded answers yet.'));
+  topics.forEach(x=>{const bar=el('div','bar'), fill=el('b'); fill.style.width=Math.max(4,x.average*100)+'%';
+    fill.style.background=x.average<.5?'var(--bad)':x.average<.8?'#ffc24b':'var(--ok)'; bar.append(fill);
+    box.append(el('div','',`${x.topic} · ${Math.round(x.average*100)}%`),bar);});
+}
+function lock(v){busy=v; $('send').disabled=v;}
+function handle(ev){
+  if(ev.type==='action'){status('TOOL · '+ev.name,'tool'); const d=el('details'); d.append(el('summary','','call · '+ev.name),el('pre','',JSON.stringify(ev.args,null,1))); add(d);}
+  else if(ev.type==='observation'){
+    let color; const score=ev.name==='grade_answer'&&ev.content.match(/"score":\s*([\d.]+)/);
+    if(score) color=+score[1]>=.6?'#3dffa2':'#ff5470';
+    light(ev.content,color);
+    const d=el('details'); d.append(el('summary','','result · '+ev.name),el('pre','',ev.content)); add(d); status('THINKING','think');}
+  else if(ev.type==='reply'){const m=add(el('div','msg agent',ev.content.replace(/\*\*/g,''))); m.dir='auto';}
+  else if(ev.type==='error') add(el('div','msg err',ev.content));
+  else if(ev.type==='weakness') weakness(ev.topics);
+  else if(ev.type==='confirm') ask(ev.actions);
+}
+function ask(actions){
+  const box=el('div','ask'), answers=[];
+  box.append(el('b','', 'The agent needs your permission'));
+  actions.forEach((a,i)=>{
+    const row=el('div'), yes=el('button','','Allow'), no=el('button','no','Reject');
+    row.append(el('pre','',a.name+' '+JSON.stringify(a.args).slice(0,300)),yes,' ',no); row.style.marginTop='10px';
+    row.querySelector('pre').style.whiteSpace='pre-wrap';
+    const pick=v=>{answers[i]=v; yes.disabled=no.disabled=true; (v?yes:no).style.outline='2px solid #fff';
+      if(actions.every((_,k)=>answers[k]!==undefined)) run('/api/confirm',{thread,approve:answers});};
+    yes.onclick=()=>pick(true); no.onclick=()=>pick(false); box.append(row);
+  });
+  add(box); box.dataset.open=1;
+}
+async function run(url,payload){
+  lock(true); status('THINKING','think'); let waiting=false;
+  try{
+    const res=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+    if(!res.ok) throw new Error((await res.json()).error);
+    const reader=res.body.getReader(), dec=new TextDecoder(); let buf='';
+    for(;;){const {done,value}=await reader.read(); if(done)break; buf+=dec.decode(value,{stream:true});
+      const lines=buf.split('\n'); buf=lines.pop();
+      lines.filter(Boolean).forEach(l=>{const ev=JSON.parse(l); if(ev.type==='confirm')waiting=true; handle(ev);});}
+  }catch(e){add(el('div','msg err',e.message));}
+  if(waiting) status('WAITING FOR YOUR PERMISSION','wait'); else {status('READY','idle'); lock(false);}
+}
+$('f').onsubmit=e=>{e.preventDefault(); const q=$('q').value.trim(); if(!q||busy)return; $('q').value='';
+  nodes.forEach(n=>{n.lit=0; n.color=n.hub.color;});
+  const m=add(el('div','msg me',q)); m.dir='auto'; run('/api/chat',{thread,message:q});};
+fetch('/api/state').then(r=>r.json()).then(s=>{thread=s.thread; build(s.sources); weakness(s.weakness); status('READY','idle');
+  add(el('div','msg agent','Ask me to quiz you, explain a topic from your lectures, or build a study plan.'));});
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

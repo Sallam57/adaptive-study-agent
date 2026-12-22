@@ -1,0 +1,82 @@
+[
+ {
+  "question": "What are the steps of the k-means algorithm?",
+  "file": "AIM411 — Data Mining and Analytics/AIM 411_Lec6"
+ },
+ {
+  "question": "How does DBSCAN find clusters?",
+  "file": "AIM411 — Data Mining and Analytics/AIM 411_Lec7"
+ },
+ {
+  "question": "How is the Apriori algorithm used to find frequent itemsets?",
+  "file": "AIM411 — Data Mining and Analytics/AIM 411_Lec4"
+ },
+ {
+  "question": "What does lift measure for an association rule?",
+  "file": "AIM411 — Data Mining and Analytics/AIM 411_Lec5"
+ },
+ {
+  "question": "How is missing data handled during data cleaning?",
+  "file": "AIM411 — Data Mining and Analytics/AIM 411_Lec3"
+ },
+ {
+  "question": "How does gradient descent minimize the cost function in linear regression?",
+  "file": "AIM412 — Machine Learning/2."
+ },
+ {
+  "question": "What is the role of the sigmoid function in logistic regression?",
+  "file": "AIM412 — Machine Learning/4."
+ },
+ {
+  "question": "What is the difference between L1 and L2 regularization?",
+  "file": "AIM412 — Machine Learning/5."
+ },
+ {
+  "question": "How does a random forest reduce overfitting of decision trees?",
+  "file": "AIM412 — Machine Learning/6."
+ },
+ {
+  "question": "What are support vectors and the margin?",
+  "file": "AIM412 — Machine Learning/8."
+ },
+ {
+  "question": "What is hardware/software co-design?",
+  "file": "AIM413 — Embedded Systems/Embedded_Sys_Lec1"
+ },
+ {
+  "question": "What is an interrupt and how can it be generated?",
+  "file": "AIM413 — Embedded Systems/Embedded_Sys_Lec5"
+ },
+ {
+  "question": "How does sampling work in an analog to digital converter?",
+  "file": "AIM413 — Embedded Systems/Embedded_Sys_Lec4"
+ },
+ {
+  "question": "How is odometry computed for a differential drive robot?",
+  "file": "AIM414 — Autonomous Intelligent Systems/Lecture 3."
+ },
+ {
+  "question": "What is the evaluation function of A* search?",
+  "file": "AIM414 — Autonomous Intelligent Systems/Lecture 5."
+ },
+ {
+  "question": "What are the prediction and update steps of a Kalman filter?",
+  "file": "AIM414 — Autonomous Intelligent Systems/Lecture 6."
+ },
+ {
+  "question": "How does the RRT algorithm grow a tree?",
+  "file": "AIM414 — Autonomous Intelligent Systems/Lecture 7."
+ },
+ {
+  "question": "What does each term of a PID controller do?",
+  "file": "AIM414 — Autonomous Intelligent Systems/Lecture 8."
+ },
+ {
+  "question": "What is a membership function in fuzzy logic?",
+  "file": "AIM414 — Autonomous Intelligent Systems/Lecture 9."
+ },
+ {
+  "question": "How do multiple robots coordinate tasks?",
+  "file": "AIM414 — Autonomous Intelligent Systems/Lecture 10."
+ }
+]
