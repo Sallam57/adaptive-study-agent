@@ -56,7 +56,7 @@ Transport: stdio. The agent starts it automatically; alone: `python -m study_age
 - Scanned pages and pictures inside slides are read with local OCR (RapidOCR). Diagrams are not interpreted, only the text in them.
 
 ## AI assistance
-An AI assistant (Claude) wrote the first version of the code, the interfaces and the report draft. The team ran it, reported problems and reviewed the results.
+An AI assistant (Claude) wrote the first version of the code, the interfaces and the report draft. The team then tested it and directed the changes that led to the final version; the assistant implemented them.
 
 ## Data
 The lecture files belong to the course instructors and are not included. Put your own copies in `data/lectures/`, one folder per course. The report and slides are in `docs/`.
